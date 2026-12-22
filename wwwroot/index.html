@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#E9EEF0">
+  <title>RPS Arena: generalized Rock Paper Scissors</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23C9251C'/%3E%3Ctext x='32' y='47' font-family='Arial,sans-serif' font-size='42' font-weight='900' text-anchor='middle' fill='%23F8FAFA'%3ER%3C/text%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/big-shoulders-display-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/ibm-plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="lib/bootstrap.min.css">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#game">Skip to the game</a>
+
+  <header class="site-header shell">
+    <div class="masthead">
+      <h1 class="brand">RPS Arena</h1>
+      <p class="tagline">Rock, paper, scissors, plus any other odd set of moves you add.</p>
+    </div>
+    <nav class="site-nav" aria-label="Game options">
+      <button type="button" id="helperBtn" class="action action-quiet">Ask the referee</button>
+      <button type="button" id="helpBtn" class="action action-quiet">How fair play works</button>
+      <button type="button" id="settingsBtn" class="action action-primary">Settings</button>
+    </nav>
+  </header>
+
+  <main id="game" class="shell">
+    <div class="playbill">
+      <div class="playbill-main">
+        <section class="panel arena-panel" aria-label="Arena">
+          <div class="arena-top">
+            <span class="round-label">Round</span>
+            <span class="arena-status" id="statusText">Starting a new round…</span>
+          </div>
+
+          <div class="faceoff">
+            <div class="fighter-side">
+              <div class="side-label">You</div>
+              <div class="fighter" id="playerCard">
+                <span class="tile tile-lg">?</span>
+                <span class="fighter-name">Pick a move</span>
+              </div>
+            </div>
+
+            <div class="vs-mark" aria-hidden="true">vs</div>
+
+            <div class="fighter-side">
+              <div class="side-label">Computer</div>
+              <div class="fighter" id="computerCard">
+                <span class="tile tile-lg tile-sealed">?</span>
+                <span class="fighter-name">Sealed</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="result-banner" id="resultBanner" hidden role="status">
+            <div class="result-title" id="resultTitle"></div>
+            <div class="result-detail" id="resultDetail"></div>
+          </div>
+        </section>
+
+        <section class="picker" aria-labelledby="pickerTitle">
+          <div class="picker-head">
+            <h2 id="pickerTitle" class="section-title">Pick your move</h2>
+            <span class="picker-note">Each move beats the (N−1)/2 moves listed before it.</span>
+          </div>
+          <div id="moveButtons" class="move-grid"></div>
+          <div id="playAgainWrap" class="play-again" hidden>
+            <button type="button" id="playAgainBtn" class="action action-primary action-wide">Play again</button>
+          </div>
+        </section>
+      </div>
+
+      <aside class="ticket" aria-labelledby="sealTitle">
+        <div class="ticket-head">
+          <h2 id="sealTitle" class="ticket-title">The sealed move</h2>
+          <span class="ticket-tag">HMAC-SHA256</span>
+        </div>
+        <p class="ticket-note">
+          The computer picked its move before you. This hash is <code>HMAC-SHA256(key, move)</code>.
+          The move and the key stay on the server until you pick.
+        </p>
+        <div class="hash-box">
+          <code id="commitmentText" class="hash">…</code>
+        </div>
+        <button type="button" id="copyCommitmentBtn" class="action action-quiet action-full" disabled>Copy hash</button>
+        <div class="ticket-perf" aria-hidden="true"></div>
+        <p class="ticket-foot">
+          After you pick, the move and the key are revealed. Your browser recomputes the hash
+          and compares it with this one.
+        </p>
+      </aside>
+    </div>
+
+    <section id="revealPanel" class="panel reveal-panel" hidden aria-labelledby="revealTitle">
+      <div class="reveal-head">
+        <h2 id="revealTitle" class="section-title">Fair play check</h2>
+        <span id="verifyBadge" class="verify-badge">Checking…</span>
+      </div>
+
+      <div class="row g-3 reveal-facts">
+        <div class="col-md-6">
+          <div class="data-label">Computer's move (revealed)</div>
+          <div class="data-value" id="revealMove"></div>
+        </div>
+        <div class="col-md-6">
+          <div class="data-label">Result</div>
+          <div class="data-value data-value-plain" id="revealResult"></div>
+        </div>
+      </div>
+
+      <div class="data-row">
+        <div class="data-label">Secret key (revealed)</div>
+        <code class="data-code" id="revealKey"></code>
+      </div>
+      <div class="data-row">
+        <div class="data-label">HMAC-SHA256(key, move), recomputed in your browser</div>
+        <code class="data-code" id="revealComputed"></code>
+      </div>
+      <div class="data-row">
+        <div class="data-label">Commitment shown before you picked</div>
+        <code class="data-code" id="revealCommitment"></code>
+      </div>
+
+      <p class="fine-print">
+        Recomputed in your browser with the Web Crypto API. To repeat the check in another tool,
+        use the revealed key as the HMAC key, the computer's move as the UTF-8 message, and SHA-256.
+        The output is lowercase hex.
+      </p>
+    </section>
+
+    <div id="errorBox" class="error-box" role="alert" hidden></div>
+  </main>
+
+  <footer class="site-footer shell">
+    <span>No accounts, no saved scores. Rounds live in server memory for up to two hours.</span>
+  </footer>
+
+  <!-- Settings dialog -->
+  <dialog id="settingsDialog" class="game-dialog" aria-labelledby="settingsTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="settingsTitle" class="dialog-title">Game settings</h2>
+        <button type="button" id="settingsCloseBtn" class="icon-close" aria-label="Close settings">✕</button>
+      </div>
+
+      <p class="dialog-intro">
+        Rename, add, remove or reorder moves. The count must be odd, from 3 to 25. Order sets the rules:
+        every move beats the (N−1)/2 moves listed just before it, wrapping around at the top.
+        Drag a row, or use its arrow buttons, to change the order.
+      </p>
+
+      <div class="moves-head" aria-hidden="true">
+        <span class="moves-head-order">Order</span>
+        <span>Move name</span>
+        <span>Actions</span>
+      </div>
+      <div id="movesList" class="moves-list"></div>
+
+      <div class="settings-actions">
+        <button type="button" id="addMoveBtn" class="action action-add">+ Add move</button>
+        <button type="button" id="resetMovesBtn" class="action action-quiet">Reset to Rock, Paper, Scissors</button>
+      </div>
+
+      <div id="settingsStatus" class="settings-status" role="status" aria-live="polite"></div>
+
+      <details class="rules-preview">
+        <summary>Who beats whom</summary>
+        <div id="rulesPreview" class="rules-preview-body"></div>
+      </details>
+
+      <div class="dialog-foot">
+        <button type="button" id="cancelSettingsBtn" class="action action-quiet">Cancel</button>
+        <button type="button" id="saveSettingsBtn" class="action action-primary">Save and play</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Fair play dialog -->
+  <dialog id="helpDialog" class="game-dialog" aria-labelledby="helpTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="helpTitle" class="dialog-title">How fair play works</h2>
+        <button type="button" id="helpCloseBtn" class="icon-close" aria-label="Close fair play explanation">✕</button>
+      </div>
+
+      <ol class="help-steps">
+        <li><strong>The computer commits first.</strong> It picks a move at random and makes a random 32-byte secret key. You get only <code>HMAC-SHA256(key, move)</code>, the commitment hash.</li>
+        <li><strong>You pick your move.</strong> The computer's move and key stay on the server.</li>
+        <li><strong>The computer reveals both.</strong> It sends the move and the key. Your browser recomputes <code>HMAC-SHA256(key, move)</code> and compares the result with the hash you saw before picking.</li>
+        <li><strong>A match proves the move was fixed in advance.</strong> Changing the move later would mean finding a key that produces the same SHA-256 hash.</li>
+      </ol>
+
+      <p class="dialog-intro">
+        The rules: with N moves in order, each move beats the (N−1)/2 moves listed just before it,
+        wrapping around. In the default order Rock, Paper, Scissors: Paper beats Rock, Scissors beats Paper,
+        Rock beats Scissors. With 5 moves every move beats two others and loses to two others.
+      </p>
+
+      <div class="dialog-foot">
+        <button type="button" id="helpOkBtn" class="action action-primary">Got it</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Referee dialog -->
+  <dialog id="helperDialog" class="game-dialog game-dialog-narrow" aria-labelledby="helperTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="helperTitle" class="dialog-title">Ask the referee</h2>
+        <button type="button" id="helperCloseBtn" class="icon-close" aria-label="Close referee">✕</button>
+      </div>
+
+      <p class="dialog-intro">
+        Ask about the moves and rules in plain English. Answers use the moves currently in play.
+      </p>
+
+      <div id="chatLog" class="chat-log" aria-live="polite" aria-label="Conversation with the referee"></div>
+      <div id="chatChips" class="chat-chips"></div>
+
+      <label class="field-label" for="chatInput">Your question</label>
+      <div class="chat-input-row">
+        <input type="text" id="chatInput" class="text-input" placeholder="What beats Rock?" autocomplete="off">
+        <button type="button" id="chatAskBtn" class="action action-primary">Ask</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
